@@ -1,0 +1,8 @@
+# local test output
+out/
+__pycache__/
+
+# editor leftovers
+.*.sw[a-p]
+*~
+.#*

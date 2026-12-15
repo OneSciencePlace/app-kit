@@ -1,0 +1,9 @@
+# The kit's image holds web/ and osp/ (Dockerfile).
+.git
+.github
+docs/
+out/
+README.md
+CHANGELOG.md
+# Local notes for Claude sessions, never committed (listed in .git/info/exclude).
+CLAUDE.md
