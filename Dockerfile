@@ -29,6 +29,7 @@
 FROM scratch
 COPY --chmod=0755 web/session-env.sh web/token-gate.sh web/check-deps.sh \
                   web/osp-netns.py web/osp-egress.py /app/web/
-COPY --chmod=0644 web/supervise.sh web/private-net.sh web/nginx.conf.template web/README.md /app/web/
+COPY --chmod=0644 web/supervise.sh web/private-net.sh web/nginx.conf.template web/session-ui.js \
+                  web/README.md /app/web/
 COPY --chmod=0755 osp/install.sh osp/finish-build.sh /app/osp/
 COPY --chmod=0644 osp/common.sh osp/README.md /app/osp/

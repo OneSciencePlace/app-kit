@@ -119,6 +119,58 @@ configuration file, generates a token if none was given (so a bare
 an image's `/tmp` defaults (below), and prints the port. It prints the link
 with the token only when it made the token itself.
 
+## Time left and End session
+
+The gate adds a small box to the app's pages: the session's time left,
+counted down, and an **End session** button. It works the same for every app
+behind the gate: the gate adds one `<script src="/_osp/session-ui.js">` tag
+before `</head>` of each HTML page the app serves (`sub_filter`), and the
+script draws the box inside its own shadow root.
+
+| Variable | Default | Set by | Meaning |
+|---|---|---|---|
+| `_tapisMaxMinutes` | none | Tapis, every job | the job's time limit; the end is the session's start plus this |
+| `OSP_SESSION_ENDS_AT` | none | caller (local runs) | the end as Unix seconds, instead of the above |
+| `OSP_SESSION_RETURN_URL` | none | the portal, at launch, for web and VNC jobs; an app's own value in its environment variables is kept | the portal page the final panel links to; a literal `{uuid}` in it becomes `_tapisJobUUID` (the portal sets `https://<portal>/tapis/job/uuid/{uuid}`, the job's own page) |
+| `OSP_SESSION_UI` | `1` | the app, or the caller | `0`: leave the app's pages as they are |
+
+- **End session** asks first, on the page. Confirmed, it sends
+  `POST /_osp/end` with the header `X-OSP-End: 1`. The gate passes the
+  request to the supervisor (`supervise.sh`, `SIGUSR1`), which ends the
+  session as a log-out does (noVNC's **Log out**, JupyterLab's
+  **File > Shut Down**): the session ends with status 0, its cleanup runs,
+  and the job is *Finished*. This works for every app under the supervisor,
+  with or without a `leader` service. The portal's cancel stays the way to
+  end a session that no longer answers (the job is then *Cancelled*).
+- When the session has ended (End session, the app's log-out, a cancel in
+  the portal, the time limit), the page shows a final panel, "Session ended"
+  or "Session time is up", with a link back to the portal when
+  `OSP_SESSION_RETURN_URL` is set. If the session still answers 30 seconds
+  after End session, the page says to end it from the job page in the portal.
+- `session-env.sh` works out the end and the link once, when the session
+  starts, and writes them to `$OSP_APP_SOCK_DIR/session.json`; the gate
+  answers it as `/_osp/session.json`, like the app's pages. A value that
+  fails its check is left out, with a warning in the log, and the session
+  starts anyway: no time limit, no countdown; no link, no **Back to the
+  portal**.
+- The countdown uses the server's clock (the response's `Date` header), not
+  the browser's. The container starts a few seconds after the scheduler
+  starts the job, so the end shown is a few seconds late, never early. At
+  the end, the page says the time is up once the session stops answering.
+- The box turns amber with 10 minutes left and red with 2, when it also
+  starts counting seconds, and says so to screen readers once at each step.
+  Its arrow shrinks the box to the arrow alone (still amber or red near the
+  end), for a page where the box is in the way; the choice lasts for the
+  browser tab, and the box opens again at each step.
+- nginx needs `http_sub_module` (Ubuntu's `nginx-light` and Debian's `nginx`
+  have it; `check-deps.sh` says if it is missing). To rewrite a page, the gate
+  asks the app for it uncompressed (`Accept-Encoding` cleared); the apps
+  behind the gate do not compress anyway.
+- Pages in frames get the tag too and do nothing: the box is drawn in the top
+  window only.
+- The supervisor writes its own pid to `$OSP_APP_SOCK_DIR/supervisor.pid`
+  and the leader's to `leader.pid`, for an app's own log-out command.
+
 ## Two kinds of scratch
 
 | What | Where | Why |

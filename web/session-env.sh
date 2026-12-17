@@ -138,6 +138,65 @@ fi
 export OSP_APP_PORT OSP_APP_BIND OSP_APP_TOKEN OSP_APP_TOKEN_NAME OSP_APP_SOCK_DIR
 export HOME XDG_CACHE_HOME
 
+# The session's end and the link back to the portal, for the time-left box
+# the gate adds to the app's pages (web/session-ui.js). Written once, at the
+# start, to $OSP_APP_SOCK_DIR/session.json, which the gate serves as
+# /_osp/session.json. Each value is optional; one that does not pass
+# its check is left out with a warning, and the session starts anyway.
+#
+#   end      OSP_SESSION_ENDS_AT (Unix seconds) if the caller set it, else now
+#            plus _tapisMaxMinutes, which Tapis passes to every job and also
+#            sets as the scheduler's time limit. The container starts a few
+#            seconds after the job does, so this end is a few seconds late,
+#            never early.
+#   return   OSP_SESSION_RETURN_URL, set by the portal at launch or by the
+#            app: the portal page the "Session ended" panel links to. A
+#            literal {uuid} in it becomes _tapisJobUUID, for the portal's page
+#            of a job by its Tapis UUID.
+_osp_ends=""
+if [ -n "${OSP_SESSION_ENDS_AT:-}" ]; then
+    case "$OSP_SESSION_ENDS_AT" in
+        *[!0-9]*) echo "[session] OSP_SESSION_ENDS_AT must be Unix seconds, got '$OSP_SESSION_ENDS_AT'; no end time shown" >&2 ;;
+        *) _osp_ends=$(( 10#$OSP_SESSION_ENDS_AT )) ;;
+    esac
+elif [ -n "${_tapisMaxMinutes:-}" ]; then
+    case "$_tapisMaxMinutes" in
+        *[!0-9]*) echo "[session] _tapisMaxMinutes is not a number; no end time shown" >&2 ;;
+        *) _osp_ends=$(( $(date +%s) + 10#$_tapisMaxMinutes * 60 )) ;;
+    esac
+fi
+_osp_return=""
+if [ -n "${OSP_SESSION_RETURN_URL:-}" ]; then
+    _osp_return=$OSP_SESSION_RETURN_URL
+    case "$_osp_return" in
+        *'{uuid}'*)
+            case "${_tapisJobUUID:-}" in
+                ''|*[!A-Za-z0-9-]*) _osp_return="" ;;
+                *) _osp_return="${_osp_return%%\{uuid\}*}$_tapisJobUUID${_osp_return#*\{uuid\}}" ;;
+            esac ;;
+    esac
+    # Plain URL characters only (no quotes, spaces, '?', '#', '%', '=' or
+    # '&'), so the value goes into JSON and a link as it is.
+    case "$_osp_return" in
+        https://?*|http://?*) ;;
+        *) _osp_return="" ;;
+    esac
+    case "$_osp_return" in
+        *[!A-Za-z0-9.:/_~-]*) _osp_return="" ;;
+    esac
+    [ "${#_osp_return}" -le 300 ] || _osp_return=""
+    [ -n "$_osp_return" ] || echo "[session] OSP_SESSION_RETURN_URL must be an http(s) URL of [A-Za-z0-9.:/_~-] (a {uuid} needs _tapisJobUUID); no link back" >&2
+fi
+# Every value is digits or the URL characters above, so none needs escaping.
+printf '{"schema":1,"ends_at":%s,"return_url":%s}\n' \
+    "${_osp_ends:-null}" \
+    "$( [ -n "$_osp_return" ] && printf '"%s"' "$_osp_return" || printf null )" \
+    > "$OSP_APP_SOCK_DIR/session.json"
+if [ -n "$_osp_ends" ]; then
+    echo "[session] ends at   : $(date -u -d "@$_osp_ends" '+%Y-%m-%d %H:%M:%S UTC' 2>/dev/null || echo "$_osp_ends")"
+fi
+unset _osp_ends _osp_return
+
 # osp_secret_file NAME: a new random secret in the session directory (see the
 # header). The same source as a generated session token.
 osp_secret_file() {

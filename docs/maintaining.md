@@ -20,9 +20,10 @@ by tag and digest, and keep no copy of `web/`.
 - **Build it locally**, from the repository root:
   `docker build -t app-kit:dev .`
 - **What it holds:** `web/`'s files and `web/README.md`, at `/app/web/`, with
-  their modes set: the session, the gate and the supervisor, which every
-  interactive app uses, and `private-net.sh`, `osp-netns.py` and
-  `osp-egress.py`, which only apps in a private network use. And `osp/`'s, at
+  their modes set: the session, the gate, the supervisor and the pages'
+  time-left box (`session-ui.js`), which every interactive app uses, and
+  `private-net.sh`, `osp-netns.py` and `osp-egress.py`, which only apps in a
+  private network use. And `osp/`'s, at
   `/app/osp/`: the build tools, which base images copy (`osp/README.md`). A
   change to either README is a change to the kit. A new file in `web/` or
   `osp/` must also be named in `Dockerfile`.

@@ -4,11 +4,13 @@
 # OSP_APP_TOKEN_NAME, OSP_APP_SOCK_DIR, OSP_APP_HEALTH_PATH, NGINX_DIR,
 # OSP_GATE_TOKEN_RE,
 # OSP_GATE_BEARER_KEY, OSP_GATE_UPSTREAM_AUTH, OSP_GATE_EXCHANGE_PAGE,
-# OSP_GATE_EXCHANGE_LOCATION, each written as a shell variable below); every
+# OSP_GATE_EXCHANGE_LOCATION, OSP_GATE_SESSION_UI, OSP_GATE_SESSION_UI_HEADER,
+# each written as a shell variable below); every
 # other $variable is nginx's own. (Named here without the braces, or envsubst
-# would replace them in this comment too.) The last four are lines that
-# token-gate.sh writes, empty unless the app opts in (OSP_APP_BEARER,
-# OSP_APP_UPSTREAM_TOKEN_FILE, OSP_APP_TOKEN_STORAGE_KEY).
+# would replace them in this comment too.) The exchange and upstream lines
+# are written by token-gate.sh, empty unless the app opts in (OSP_APP_BEARER,
+# OSP_APP_UPSTREAM_TOKEN_FILE, OSP_APP_TOKEN_STORAGE_KEY); the two session UI
+# lines are on unless the app or the caller sets OSP_SESSION_UI=0.
 #
 # Runs as the session's user: no `user` directive (that one needs root), a
 # listen port >= 1024, and every writable path under ${NGINX_DIR}, inside the
@@ -111,6 +113,18 @@ ${OSP_GATE_BEARER_KEY}
         default $osp_cookie_1;
     }
 
+    # The page's End session (web/session-ui.js): a POST with the header
+    # X-OSP-End: 1. Only an accepted request (204) is written to
+    # end-request.log, which token-gate.sh's watcher waits for.
+    map "$request_method:$http_x_osp_end" $osp_end_request {
+        "POST:1" 1;
+        default  0;
+    }
+    map $status $osp_end_accepted {
+        204     1;
+        default 0;
+    }
+
     # The app, on a Unix socket in the session's private directory.
     upstream osp_app {
         server unix:${OSP_APP_SOCK_DIR}/app.sock;
@@ -162,6 +176,41 @@ ${OSP_GATE_BEARER_KEY}
         # replaces itself with the same path, without the token.
 ${OSP_GATE_EXCHANGE_LOCATION}
 
+        # The session's own files, answered like the app's pages: its end
+        # time and portal link (written by session-env.sh), and the script
+        # that shows them on the app's pages (web/session-ui.js). Not cached:
+        # the script changes with the kit, the end with each session.
+        location = /_osp/session.json {
+            if ($gate != pass) {
+                return 403;
+            }
+            access_log   off;
+            default_type application/json;
+            add_header   Cache-Control "no-store" always;
+            alias        ${OSP_APP_SOCK_DIR}/session.json;
+        }
+        location = /_osp/end {
+            if ($gate != pass) {
+                return 403;
+            }
+            if ($osp_end_request = 0) {
+                return 403;
+            }
+            access_log ${NGINX_DIR}/end-request.log gated if=$osp_end_accepted;
+            add_header Cache-Control "no-store" always;
+            return 204;
+        }
+        location = /_osp/session-ui.js {
+            if ($gate != pass) {
+                return 403;
+            }
+            access_log   off;
+            default_type application/javascript;
+            charset      utf-8;
+            add_header   Cache-Control "no-cache" always;
+            alias        /app/web/session-ui.js;
+        }
+
         location / {
             # Trade the query-string token for a cookie, then redirect to the
             # same path without it.
@@ -202,6 +251,13 @@ ${OSP_GATE_EXCHANGE_LOCATION}
             # OSP_APP_UPSTREAM_TOKEN_FILE: replaced by the app's own internal
             # token, for an app whose login cannot be turned off.
             ${OSP_GATE_UPSTREAM_AUTH}
+            # On unless OSP_SESSION_UI=0: the app's HTML pages get one
+            # <script> tag for web/session-ui.js before </head>. nginx can
+            # only rewrite a body it receives uncompressed, so the request
+            # asks the app for no compression; the apps behind the gate
+            # (websockify, Jupyter's server) do not compress by default.
+            ${OSP_GATE_SESSION_UI_HEADER}
+${OSP_GATE_SESSION_UI}
 
             # Interactive sessions are long-lived and stream; don't buffer them
             # and don't time the websocket out after the default 60s.

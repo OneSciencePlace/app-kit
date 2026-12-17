@@ -48,6 +48,9 @@ for part in $parts; do
             nginx -V 2>&1 | grep -q http_auth_request_module \
                 && ok "gate: nginx has http_auth_request_module" \
                 || bad "gate: nginx built without http_auth_request_module (the gate's /healthz needs it)"
+            nginx -V 2>&1 | grep -q http_sub_module \
+                && ok "gate: nginx has http_sub_module" \
+                || bad "gate: nginx built without http_sub_module (the time left and End session are not shown on the app's pages)"
         else
             bad "gate: nginx (Ubuntu: nginx-light; Debian, RHEL family, Alpine: nginx)"
         fi
