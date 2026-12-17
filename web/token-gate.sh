@@ -112,6 +112,32 @@ EOF
 )
 fi
 
+# The session's time left and End session on the app's pages
+# (web/session-ui.js), on by default. OSP_SESSION_UI=0 (an app, or the
+# caller) leaves the app's pages as they are; /_osp/session.json is served
+# either way. Needs nginx's sub_filter (http_sub_module); without it the
+# pages are left as they are, with a warning.
+: "${OSP_SESSION_UI:=1}"
+case "$OSP_SESSION_UI" in
+    0|1) ;;
+    *) echo "[gate] OSP_SESSION_UI must be 0 or 1, got '$OSP_SESSION_UI'" >&2; exit 1 ;;
+esac
+OSP_GATE_SESSION_UI=""
+OSP_GATE_SESSION_UI_HEADER=""
+if [ "$OSP_SESSION_UI" = 1 ]; then
+    if nginx -V 2>&1 | grep -q http_sub_module; then
+        OSP_GATE_SESSION_UI=$(cat <<'EOF'
+            sub_filter_once  on;
+            sub_filter       '</head>' '<script src="/_osp/session-ui.js" defer></script></head>';
+EOF
+)
+        # shellcheck disable=SC2089  # literal quotes: configuration text, not words
+        OSP_GATE_SESSION_UI_HEADER='proxy_set_header   Accept-Encoding   "";'
+    else
+        echo "[gate] nginx has no http_sub_module: the session's time left is not shown" >&2
+    fi
+fi
+
 # Everything nginx writes goes inside the session directory: the .sif is
 # read-only. One directory per session, so two sessions of one user on a node
 # keep theirs apart.
@@ -124,13 +150,33 @@ printf 'ok\n' > "$NGINX_DIR/healthz.ok"    # the body /healthz returns when read
 export OSP_APP_PORT OSP_APP_BIND OSP_APP_TOKEN OSP_APP_TOKEN_NAME \
        OSP_APP_SOCK_DIR OSP_APP_HEALTH_PATH NGINX_DIR OSP_GATE_TOKEN_RE \
        OSP_GATE_BEARER_KEY OSP_GATE_UPSTREAM_AUTH \
-       OSP_GATE_EXCHANGE_PAGE OSP_GATE_EXCHANGE_LOCATION
+       OSP_GATE_EXCHANGE_PAGE OSP_GATE_EXCHANGE_LOCATION \
+       OSP_GATE_SESSION_UI OSP_GATE_SESSION_UI_HEADER
 # The restricted form of envsubst substitutes ONLY these names, leaving nginx's
 # own $variables in the template untouched.
 # shellcheck disable=SC2016  # single quotes on purpose: names, not values
-envsubst '${OSP_APP_PORT} ${OSP_APP_BIND} ${OSP_APP_TOKEN} ${OSP_APP_TOKEN_NAME} ${OSP_APP_SOCK_DIR} ${OSP_APP_HEALTH_PATH} ${NGINX_DIR} ${OSP_GATE_TOKEN_RE} ${OSP_GATE_BEARER_KEY} ${OSP_GATE_UPSTREAM_AUTH} ${OSP_GATE_EXCHANGE_PAGE} ${OSP_GATE_EXCHANGE_LOCATION}' \
+envsubst '${OSP_APP_PORT} ${OSP_APP_BIND} ${OSP_APP_TOKEN} ${OSP_APP_TOKEN_NAME} ${OSP_APP_SOCK_DIR} ${OSP_APP_HEALTH_PATH} ${NGINX_DIR} ${OSP_GATE_TOKEN_RE} ${OSP_GATE_BEARER_KEY} ${OSP_GATE_UPSTREAM_AUTH} ${OSP_GATE_EXCHANGE_PAGE} ${OSP_GATE_EXCHANGE_LOCATION} ${OSP_GATE_SESSION_UI} ${OSP_GATE_SESSION_UI_HEADER}' \
     < /app/web/nginx.conf.template > "$NGINX_DIR/nginx.conf"
-unset OSP_GATE_TOKEN_RE OSP_GATE_BEARER_KEY OSP_GATE_UPSTREAM_AUTH OSP_GATE_EXCHANGE_PAGE OSP_GATE_EXCHANGE_LOCATION
+unset OSP_GATE_TOKEN_RE OSP_GATE_BEARER_KEY OSP_GATE_UPSTREAM_AUTH OSP_GATE_EXCHANGE_PAGE OSP_GATE_EXCHANGE_LOCATION \
+      OSP_GATE_SESSION_UI OSP_GATE_SESSION_UI_HEADER
+
+# End session from the page (/_osp/end in the configuration): wait for an
+# accepted request, then send SIGUSR1 to the supervisor (web/supervise.sh),
+# which ends the session with status 0, so the job finishes normally. Checked
+# once a second, by a small shell of its own started without the session's
+# variables; it is in the gate's process group, so the session's cleanup
+# stops it with the gate.
+# shellcheck disable=SC2016  # single quotes: the inner script's own $1 and $2
+env -u OSP_APP_TOKEN sh -c '
+    while [ ! -s "$1" ]; do sleep 1; done
+    pid=""
+    read -r pid 2>/dev/null < "$2" || true
+    case "$pid" in
+        ""|*[!0-9]*) echo "[gate] End session was asked for, but no supervisor is running" >&2 ;;
+        *) echo "[gate] End session asked for on the page" >&2
+           kill -USR1 "$pid" 2>/dev/null ;;
+    esac
+' osp-end-watch "$NGINX_DIR/end-request.log" "$OSP_APP_SOCK_DIR/supervisor.pid" &
 
 # -e stderr: nginx opens its default error log before it reads the config,
 # and that default is inside the read-only image. nginx older than 1.19.5 has

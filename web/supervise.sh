@@ -28,6 +28,10 @@
 #     a child exits (a SIGCHLD trap also wakes it). Nothing polls on a timer.
 #     A `leader` exiting with status 0 is a normal log-out (exit 0); anything
 #     else exits 1.
+#   * SIGUSR1 ends the session as a log-out does (status 0), for every app,
+#     with or without a leader: the page's End session (web/token-gate.sh)
+#     sends it. The supervisor's pid is in $OSP_APP_SOCK_DIR/supervisor.pid,
+#     the leader's in leader.pid.
 #   * Cleanup runs on every exit path (EXIT trap, installed here, before the
 #     first service starts): TERM to every group in reverse start order, the
 #     first-registered service (the X server) last so applications are not
@@ -148,7 +152,10 @@ osp_register() {
             _osp_name[$pid]=$name
             case "$kind" in
                 critical) _osp_watch+=("$pid") ;;
-                leader)   _osp_watch+=("$pid"); _osp_leader=$pid ;;
+                leader)   _osp_watch+=("$pid"); _osp_leader=$pid
+                          # For an app's own log-out command (app-novnc's
+                          # end-session).
+                          printf '%s\n' "$pid" > "$OSP_APP_SOCK_DIR/leader.pid" ;;
                 helper)   ;;
                 *) osp_log "unknown kind '$kind' for $name"; return 1 ;;
             esac
@@ -209,6 +216,7 @@ _osp_stop_groups() {
 _osp_cleanup() {
     local rc=$? i pg rest=() loose=()
     trap - EXIT INT TERM CHLD
+    trap '' USR1
     set +eu
     # Started but never registered: a TERM arrived during a launch check, or
     # between a start and its bookkeeping ($!, the newest background job).
@@ -259,6 +267,11 @@ _osp_cleanup() {
 trap _osp_cleanup EXIT
 trap 'osp_log "received SIGTERM"; exit 143' TERM
 trap 'osp_log "received SIGINT"; exit 130' INT
+# End session (the page's button, through the gate): a normal end, status 0.
+trap 'osp_log "End session asked for; ending the session"; exit 0' USR1
+if [ -d "${OSP_APP_SOCK_DIR:-}" ]; then
+    printf '%s\n' "$$" > "$OSP_APP_SOCK_DIR/supervisor.pid"
+fi
 
 # Block until a critical or leader service exits, then end the session. The
 # EXIT trap does the stopping.

@@ -4,6 +4,27 @@ Each version is a git tag `v<version>` and the image
 `ghcr.io/onescienceplace/app-kit:<version>`. A version changes nothing in an
 app until the app's `Dockerfile` names it.
 
+## 1.6.0
+
+The session's time left and an **End session** button on the app's pages
+(`web/README.md`, "Time left and End session").
+
+- **`session-env.sh`** works out the session's end (`_tapisMaxMinutes`, or
+  `OSP_SESSION_ENDS_AT`) and the portal link for the final panel
+  (`OSP_SESSION_RETURN_URL`) and writes them to
+  `$OSP_APP_SOCK_DIR/session.json`.
+- **The gate** answers that file and the new **`session-ui.js`** at `/_osp/`,
+  and adds a `<script>` tag for the script to the app's HTML pages.
+  `OSP_SESSION_UI=0` turns the tag off. A confirmed `POST /_osp/end` ends
+  the session with status 0, and the job is *Finished*.
+- **`supervise.sh`** ends the session with status 0 on `SIGUSR1`, and writes
+  its pid to `$OSP_APP_SOCK_DIR/supervisor.pid` and the leader's to
+  `leader.pid`.
+- **`session-ui.js`**: the countdown (amber at 10 minutes; red, in seconds,
+  at 2), End session with its confirmation, and a final panel when the
+  session has ended or its time is up.
+- **`check-deps.sh`** warns if nginx lacks `http_sub_module`.
+
 ## 1.5.1 (2026-12-14)
 
 `app-kit:1.5.1@sha256:c8f58fe41317384813900c408fbd618c2f531c4e1a983405a61f223a226a255a`
