@@ -159,8 +159,9 @@ script draws the box inside its own shadow root.
   the end, the page says the time is up once the session stops answering.
 - The box turns amber with 10 minutes left and red with 2, when it also
   starts counting seconds, and says so to screen readers once at each step.
-  Its arrow hides the button, for a page where the box is in the way; the
-  choice lasts for the browser tab, and the box shows it again at each step.
+  Its arrow shrinks the box to the arrow alone (still amber or red near the
+  end), for a page where the box is in the way; the choice lasts for the
+  browser tab, and the box opens again at each step.
 - nginx needs `http_sub_module` (Ubuntu's `nginx-light` and Debian's `nginx`
   have it; `check-deps.sh` says if it is missing). To rewrite a page, the gate
   asks the app for it uncompressed (`Accept-Encoding` cleared); the apps

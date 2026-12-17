@@ -114,7 +114,10 @@
     '.toggle { min-width: 28px; padding: 0; font-size: 16px; line-height: 1; }',
     '.end:hover { text-decoration-thickness: 2px; }',
     '.toggle:hover { background: rgba(255, 255, 255, 0.15); }',
-    '.box.collapsed .end { display: none; }',
+    // Collapsed: the arrow alone, in the box's color (amber or red near the end).
+    '.box.collapsed { gap: 0; padding: 4px; }',
+    '.box.collapsed .time, .box.collapsed .end { display: none; }',
+    '.box.collapsed .toggle { border-radius: 999px; }',
     '.box :focus-visible { outline: 2px solid #fff; outline-offset: 0; }',
     '.sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0;',
     '  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }',
@@ -163,11 +166,11 @@
     root.appendChild(style);
 
     var box = el('div', { 'class': 'box', role: 'group', 'aria-label': 'Session' });
-    var time = el('span', { 'class': 'time', 'aria-hidden': 'true' });
+    var time = el('span', { 'class': 'time', id: 'osp-time', 'aria-hidden': 'true' });
     var spoken = el('span', { 'class': 'sr' });
     var live = el('span', { 'class': 'sr', role: 'status', 'aria-live': 'polite' });
     var end = el('button', { 'class': 'end', type: 'button', id: 'osp-end', 'aria-haspopup': 'dialog' }, 'End session');
-    var toggle = el('button', { 'class': 'toggle', type: 'button', 'aria-controls': 'osp-end' });
+    var toggle = el('button', { 'class': 'toggle', type: 'button', 'aria-controls': 'osp-time osp-end' });
     box.appendChild(time);
     box.appendChild(spoken);
     box.appendChild(live);
@@ -286,7 +289,7 @@
   function setCollapsed(collapsed) {
     ui.box.classList.toggle('collapsed', collapsed);
     ui.toggle.textContent = collapsed ? '\u2039' : '\u203a';
-    ui.toggle.setAttribute('aria-label', collapsed ? 'Show End session' : 'Hide End session');
+    ui.toggle.setAttribute('aria-label', collapsed ? 'Show the time left and End session' : 'Hide the time left and End session');
     ui.toggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
     try {
       window.sessionStorage.setItem(STORE_KEY, collapsed ? '1' : '0');
@@ -381,7 +384,7 @@
       ui.box.classList.toggle('urgent', level === 'urgent');
       if (level) {
         // Reaching a threshold (or opening the page past one): say so once,
-        // and show End session again if it was hidden.
+        // and show the box again if it was collapsed.
         ui.live.textContent = spokenTime(left) + '. Save your work.';
         setCollapsed(false);
       }
