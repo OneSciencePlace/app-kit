@@ -417,6 +417,9 @@ that must be checked before it is registered (the X display walk in
   60s; the gate sets 86400s and disables buffering.
 - **Token name.** nginx maps it to `$arg_<name>` and `$cookie_<name>`, so keep
   it to `[A-Za-z0-9_]`; `session-env.sh` enforces this.
+- **Links with parameters.** `/page?a=1&token=<token>` opens `/page?a=1`. The
+  token is a parameter of the link itself, not part of another parameter's
+  value.
 - **Never `ENV OSP_APP_TOKEN_NAME`.** BuildKit's `SecretsUsedInArgOrEnv` check
   matches on the word TOKEN and warns, even though the value is a parameter
   name and not a secret. `session-env.sh` defaults it already.
