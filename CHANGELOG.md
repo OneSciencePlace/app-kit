@@ -4,6 +4,11 @@ Each version is a git tag `v<version>` and the image
 `ghcr.io/onescienceplace/app-kit:<version>`. A version changes nothing in an
 app until the app's `Dockerfile` names it.
 
+## 1.6.1 (2026-12-29)
+
+- **The gate** keeps a link's other parameters: `/page?a=1&token=<token>`
+  leads to `/page?a=1`.
+
 ## 1.6.0 (2026-12-16)
 
 `app-kit:1.6.0@sha256:def7be825c351c0ab11883f92a7b88413494e200bb0fcc96b58dfcbfbf881ec8`

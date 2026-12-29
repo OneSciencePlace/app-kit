@@ -113,6 +113,24 @@ ${OSP_GATE_BEARER_KEY}
         default $osp_cookie_1;
     }
 
+    # The query of the redirect that follows the token exchange: the link's
+    # own parameters, without the token's. Two passes, so a second parameter
+    # of that name goes too. Its name matches in any case, as in $arg_<name>.
+    map $args $osp_args_1 {
+        "~^(?i:${OSP_APP_TOKEN_NAME})=[^&]*(?:&(?<osp_a1a>.*))?$"          "$osp_a1a";
+        "~^(?<osp_a1b>.*?)&(?i:${OSP_APP_TOKEN_NAME})=[^&]*(?<osp_a1c>.*)$" "$osp_a1b$osp_a1c";
+        default $args;
+    }
+    map $osp_args_1 $osp_args_2 {
+        "~^(?i:${OSP_APP_TOKEN_NAME})=[^&]*(?:&(?<osp_a2a>.*))?$"          "$osp_a2a";
+        "~^(?<osp_a2b>.*?)&(?i:${OSP_APP_TOKEN_NAME})=[^&]*(?<osp_a2c>.*)$" "$osp_a2b$osp_a2c";
+        default $osp_args_1;
+    }
+    map $osp_args_2 $osp_exchange_query {
+        ""      "";
+        default "?$osp_args_2";
+    }
+
     # The page's End session (web/session-ui.js): a POST with the header
     # X-OSP-End: 1. Only an accepted request (204) is written to
     # end-request.log, which token-gate.sh's watcher waits for.
@@ -213,13 +231,13 @@ ${OSP_GATE_EXCHANGE_LOCATION}
 
         location / {
             # Trade the query-string token for a cookie, then redirect to the
-            # same path without it.
+            # same path and query without it.
             if ($gate = exchange) {
                 # Empty unless the app opts in (OSP_APP_TOKEN_STORAGE_KEY): then
                 # the exchange is answered by the page below instead.
                 ${OSP_GATE_EXCHANGE_PAGE}
                 add_header Set-Cookie "${OSP_APP_TOKEN_NAME}=${OSP_APP_TOKEN}; Path=/; HttpOnly; SameSite=Lax; Secure" always;
-                return 302 $uri;
+                return 302 $uri$osp_exchange_query;
             }
 
             # A bare 403: nothing that tells the reader how to get in.
