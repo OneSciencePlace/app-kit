@@ -6,6 +6,8 @@ app until the app's `Dockerfile` names it.
 
 ## 1.6.1 (2026-12-29)
 
+`app-kit:1.6.1@sha256:0cfdcc938d6aec35e7ac3fef1ce8a5ab2476ed5f7ca6c51b0e0bc4d6765d8772`
+
 - **The gate** keeps a link's other parameters: `/page?a=1&token=<token>`
   leads to `/page?a=1`.
 
